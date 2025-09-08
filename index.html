@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Shark's Adventure</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Bangers&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Bangers', cursive;
+            background-color: #0077be; /* Ocean blue */
+            background-image:
+                radial-gradient(circle at 10% 20%, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 25%),
+                radial-gradient(circle at 80% 90%, rgba(255,255,255,0.2) 0%, rgba(255,255,255,0) 15%);
+            overflow: hidden;
+            cursor: none;
+        }
+        canvas {
+            background-color: rgba(0, 119, 190, 0.8);
+            display: block;
+            border-radius: 1rem;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.2), 0 6px 6px rgba(0,0,0,0.25);
+        }
+        #gameContainer {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+        }
+        #scoreBoard {
+            font-size: 3rem;
+            color: #ffffff;
+            text-shadow: 2px 2px 4px #000000;
+            background-color: rgba(0,0,0,0.2);
+            padding: 0.5rem 2rem;
+            border-radius: 0.75rem;
+            margin-bottom: 1rem;
+            border: 3px solid white;
+        }
+        #instructions {
+            position: absolute;
+            bottom: 10px;
+            width: 100%;
+            text-align: center;
+            color: white;
+            font-size: 1.5rem;
+            text-shadow: 1px 1px 2px #000;
+        }
+    </style>
+</head>
+<body class="select-none">
+
+    <div id="gameContainer">
+        <div id="scoreBoard">Score: 0</div>
+        <canvas id="gameCanvas"></canvas>
+        <div id="instructions">Move your mouse to control the shark and eat the fish!</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreBoard = document.getElementById('scoreBoard');
+
+        // Set canvas size
+        canvas.width = window.innerWidth * 0.9;
+        canvas.height = window.innerHeight * 0.75;
+
+        // Game state
+        let score = 0;
+        let gameOver = false;
+        let colorTimeout;
+
+        // Mouse position
+        const mouse = {
+            x: canvas.width / 2,
+            y: canvas.height / 2
+        };
+
+        canvas.addEventListener('mousemove', (e) => {
+            const canvasRect = canvas.getBoundingClientRect();
+            mouse.x = e.clientX - canvasRect.left;
+            mouse.y = e.clientY - canvasRect.top;
+        });
+
+        // Shark properties
+        const shark = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            width: 80,
+            height: 40,
+            speed: 0.05, // Smoothing factor for following the mouse
+            color: '#9fb1bc' // Initial shark gray
+        };
+
+        // Fish properties
+        let fishes = [];
+        const numFish = 15;
+
+        class Fish {
+            constructor() {
+                this.size = Math.random() * 20 + 10; // Random size between 10 and 30
+                this.speedX = (Math.random() * 2 + 1) * (Math.random() < 0.5 ? 1 : -1);
+                this.y = Math.random() * (canvas.height - this.size);
+                
+                if (this.speedX > 0) {
+                    this.x = -this.size; // Start from left
+                } else {
+                    this.x = canvas.width + this.size; // Start from right
+                }
+            }
+
+            update() {
+                this.x += this.speedX;
+            }
+
+            draw() {
+                ctx.fillStyle = `hsl(${Math.random() * 60 + 180}, 80%, 60%)`; // Shades of blue/cyan/green
+                ctx.beginPath();
+                // Body
+                ctx.moveTo(this.x, this.y);
+                ctx.quadraticCurveTo(this.x + this.size * 0.5 * Math.sign(this.speedX), this.y - this.size * 0.7, this.x + this.size * Math.sign(this.speedX), this.y);
+                ctx.quadraticCurveTo(this.x + this.size * 0.5 * Math.sign(this.speedX), this.y + this.size * 0.7, this.x, this.y);
+                // Tail
+                ctx.moveTo(this.x, this.y);
+                ctx.lineTo(this.x - (this.size * 0.4 * Math.sign(this.speedX)), this.y - this.size * 0.4);
+                ctx.lineTo(this.x - (this.size * 0.4 * Math.sign(this.speedX)), this.y + this.size * 0.4);
+                ctx.closePath();
+                ctx.fill();
+
+                // Eye
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(this.x + (this.size * 0.7 * Math.sign(this.speedX)), this.y - this.size * 0.1, this.size * 0.1, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = 'black';
+                ctx.beginPath();
+                ctx.arc(this.x + (this.size * 0.72 * Math.sign(this.speedX)), this.y - this.size * 0.1, this.size * 0.05, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function initFish() {
+            fishes = [];
+            for (let i = 0; i < numFish; i++) {
+                fishes.push(new Fish());
+            }
+        }
+
+        function drawShark() {
+            const angle = Math.atan2(mouse.y - shark.y, mouse.x - shark.x);
+            const isFlipped = Math.abs(angle) > Math.PI / 2;
+
+            ctx.save();
+            ctx.translate(shark.x, shark.y);
+            ctx.rotate(angle);
+
+            // Flip the shark if it's moving left
+            if (isFlipped) {
+                ctx.scale(1, -1);
+            }
+            
+            // Body
+            ctx.fillStyle = shark.color; // Shark gray
+            ctx.beginPath();
+            ctx.moveTo(0, 0); // Nose tip
+            ctx.lineTo(-shark.width * 0.25, -shark.height / 2); // Top fin point
+            ctx.lineTo(-shark.width, -shark.height * 0.2); // Tail top
+            ctx.lineTo(-shark.width * 0.8, 0); // Tail middle
+            ctx.lineTo(-shark.width, shark.height * 0.2); // Tail bottom
+            ctx.lineTo(-shark.width * 0.25, shark.height / 2); // Bottom fin point
+            ctx.closePath();
+            ctx.fill();
+
+            // Dorsal fin
+            ctx.beginPath();
+            ctx.moveTo(-shark.width * 0.3, -shark.height * 0.4);
+            ctx.lineTo(-shark.width * 0.6, -shark.height * 0.9);
+            ctx.lineTo(-shark.width * 0.7, -shark.height * 0.1);
+            ctx.closePath();
+            ctx.fill();
+
+            // Eye
+            ctx.fillStyle = 'black';
+            ctx.beginPath();
+            ctx.arc(-shark.width * 0.1, -shark.height * 0.15, shark.height * 0.05, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        }
+
+        function handleFishes() {
+            fishes.forEach((fish, index) => {
+                fish.update();
+                fish.draw();
+                // Reset fish if it goes off-screen
+                if (fish.x > canvas.width + fish.size || fish.x < -fish.size) {
+                    fishes.splice(index, 1);
+                    fishes.push(new Fish());
+                }
+            });
+        }
+        
+        // Bubble class for background effect
+        class Bubble {
+            constructor() {
+                this.x = Math.random() * canvas.width;
+                this.y = canvas.height + Math.random() * 100;
+                this.radius = Math.random() * 5 + 1;
+                this.speedY = Math.random() * 3 + 1;
+            }
+            update() {
+                this.y -= this.speedY;
+            }
+            draw() {
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+                ctx.fill();
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                ctx.stroke();
+            }
+        }
+        
+        let bubbles = [];
+        function handleBubbles(){
+            if(bubbles.length < 50) {
+                 bubbles.push(new Bubble());
+            }
+            bubbles.forEach((bubble, index) => {
+                bubble.update();
+                bubble.draw();
+                if(bubble.y < -10) {
+                    bubbles.splice(index, 1);
+                }
+            });
+        }
+
+
+        function checkCollision() {
+            fishes.forEach((fish, index) => {
+                const dist = Math.hypot(shark.x - fish.x, shark.y - fish.y);
+                if (dist < shark.width / 2 + fish.size / 2) {
+                    // Collision detected
+                    score++;
+                    scoreBoard.textContent = `Score: ${score}`;
+                    
+                    clearTimeout(colorTimeout);
+                    shark.color = '#8A2BE2'; // A nice purple color
+                    colorTimeout = setTimeout(() => {
+                        shark.color = '#9fb1bc'; // Change back to gray
+                    }, 400); 
+
+                    fishes.splice(index, 1);
+                    fishes.push(new Fish());
+                }
+            });
+        }
+
+        function animate() {
+            if (gameOver) return;
+
+            // Clear the canvas with a semi-transparent layer for a motion blur effect
+            ctx.fillStyle = 'rgba(0, 119, 190, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            handleBubbles();
+            handleFishes();
+
+            // Smoothly move shark towards mouse
+            const dx = mouse.x - shark.x;
+            const dy = mouse.y - shark.y;
+            shark.x += dx * shark.speed;
+            shark.y += dy * shark.speed;
+
+            drawShark();
+            checkCollision();
+
+            requestAnimationFrame(animate);
+        }
+
+        // Handle window resize
+        window.addEventListener('resize', () => {
+            canvas.width = window.innerWidth * 0.9;
+            canvas.height = window.innerHeight * 0.75;
+            initFish(); // Re-initialize fish for new canvas size
+        });
+        
+        // Initial setup and game start
+        initFish();
+        animate();
+
+    </script>
+</body>
+</html>
